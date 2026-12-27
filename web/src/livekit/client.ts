@@ -39,9 +39,13 @@ interface ResolvedClientConfig {
   topic: string | undefined;
 }
 
+function createFatalUtf8Decoder(): TextDecoder {
+  return new TextDecoder("utf-8", { fatal: true });
+}
+
 export function decodeDataChannelPayload(
   payload: Uint8Array,
-  decoder = new TextDecoder()
+  decoder = createFatalUtf8Decoder()
 ): unknown | null {
   try {
     const text = decoder.decode(payload);
@@ -53,10 +57,11 @@ export function decodeDataChannelPayload(
 
 export function parseDataChannelEvent(
   payload: Uint8Array,
-  decoder = new TextDecoder()
+  decoder = createFatalUtf8Decoder()
 ): { event: AmanUIEvent | null; rawText: string } {
-  const rawText = decoder.decode(payload);
+  let rawText = "";
   try {
+    rawText = decoder.decode(payload);
     const parsed: unknown = JSON.parse(rawText);
     return { event: parseAmanUIEvent(parsed), rawText };
   } catch {
@@ -67,7 +72,7 @@ export function parseDataChannelEvent(
 export class AmanLiveKitConciergeClient {
   private room: Room | null = null;
   private attemptId = 0;
-  private readonly decoder = new TextDecoder();
+  private readonly decoder = createFatalUtf8Decoder();
   private readonly config: ResolvedClientConfig;
   private readonly options: ConciergeClientOptions;
 
@@ -170,7 +175,7 @@ export class AmanLiveKitConciergeClient {
           topic?: string
         ) => {
           if (attempt !== this.attemptId || this.room !== room) return;
-          if (this.config.topic && topic && topic !== this.config.topic) {
+          if (this.config.topic !== undefined && topic !== this.config.topic) {
             return;
           }
 

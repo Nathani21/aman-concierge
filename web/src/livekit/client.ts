@@ -249,14 +249,14 @@ export class AmanLiveKitConciergeClient {
     await room.disconnect();
   }
 
-  private attachTrack(track: RemoteTrack): void {
+private attachTrack(track: RemoteTrack): void {
     if (track.kind === Track.Kind.Video && this.options.videoContainer) {
       const el = track.attach();
       el.classList.add("avatar-video");
       this.options.videoContainer.replaceChildren(el);
     } else if (track.kind === Track.Kind.Audio && this.options.audioContainer) {
       const el = track.attach();
-      el.replaceChildren ? this.options.audioContainer.replaceChildren(el) : null;
+      this.options.audioContainer.replaceChildren(el);
     }
   }
 

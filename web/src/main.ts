@@ -82,6 +82,9 @@ function findProperty(slug: string): AmanProperty | undefined {
 }
 
 function render(): void {
+  const activeId =
+  document.activeElement instanceof HTMLElement ? document.activeElement.id : null;
+  
   const app = document.querySelector<HTMLDivElement>("#app");
   if (!app) return;
 
@@ -235,6 +238,10 @@ function render(): void {
     state.lastStatus = "Callback request queued locally (no external booking sent)";
     render();
   });
+
+  if (activeId) {
+  document.getElementById(activeId)?.focus();
+}
 }
 
 render();

@@ -21,7 +21,16 @@ async def create_token(request: web.Request) -> web.Response:
             status=500,
         )
 
-    body = await request.json() if request.can_read_body else {}
+    if request.can_read_body:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON body"}, status=400)
+        if not isinstance(body, dict):
+            return web.json_response({"error": "JSON body must be an object"}, status=400)
+    else:
+        body = {}
+
     room_name = str(body.get("room", "aman-concierge-demo"))
     identity = str(body.get("identity", "guest"))
 

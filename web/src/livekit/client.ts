@@ -231,7 +231,7 @@ export class AmanLiveKitConciergeClient {
   }
 
   async disconnect(): Promise<void> {
-    this.attemptId += 1;
+    const attempt = ++this.attemptId;
     const active = this.room;
     this.room = null;
     this.clearAttachedMedia();
@@ -240,7 +240,9 @@ export class AmanLiveKitConciergeClient {
       await this.teardownRoom(active);
     }
 
-    this.options.onStateChange?.("disconnected");
+    if (attempt === this.attemptId) {
+      this.options.onStateChange?.("disconnected");
+    }
   }
 
   private async teardownRoom(room: Room | null): Promise<void> {
@@ -249,7 +251,7 @@ export class AmanLiveKitConciergeClient {
     await room.disconnect();
   }
 
-private attachTrack(track: RemoteTrack): void {
+  private attachTrack(track: RemoteTrack): void {
     if (track.kind === Track.Kind.Video && this.options.videoContainer) {
       const el = track.attach();
       el.classList.add("avatar-video");

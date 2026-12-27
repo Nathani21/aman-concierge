@@ -32,6 +32,13 @@ export interface ConciergeClientOptions {
   onInvalidPayload?: (rawText: string, topic?: string) => void;
 }
 
+interface ResolvedClientConfig {
+  tokenEndpoint: string;
+  roomName: string;
+  identity: string;
+  topic: string | undefined;
+}
+
 export function decodeDataChannelPayload(
   payload: Uint8Array,
   decoder = new TextDecoder()
@@ -59,110 +66,163 @@ export function parseDataChannelEvent(
 
 export class AmanLiveKitConciergeClient {
   private room: Room | null = null;
+  private attemptId = 0;
   private readonly decoder = new TextDecoder();
-  private readonly options: Required<
-    Pick<ConciergeClientOptions, "tokenEndpoint" | "roomName" | "identity" | "topic">
-  > &
-    ConciergeClientOptions;
+  private readonly config: ResolvedClientConfig;
+  private readonly options: ConciergeClientOptions;
 
   constructor(options: ConciergeClientOptions = {}) {
-    this.options = {
-      tokenEndpoint: "/token",
-      roomName: "aman-concierge-demo",
-      identity: `guest-${crypto.randomUUID().slice(0, 8)}`,
-      topic: "aman.ui",
-      ...options,
+    this.options = options;
+    this.config = {
+      tokenEndpoint: options.tokenEndpoint ?? "/token",
+      roomName: options.roomName ?? "aman-concierge-demo",
+      identity: options.identity ?? `guest-${crypto.randomUUID().slice(0, 8)}`,
+      topic: "topic" in options ? options.topic : "aman.ui",
     };
   }
 
   async connect(enableMic = true): Promise<void> {
-    if (this.room) {
-      await this.disconnect();
+    const attempt = ++this.attemptId;
+
+    // Tear down any active or superseded room before starting a new attempt.
+    await this.teardownRoom(this.room);
+    this.room = null;
+    this.clearAttachedMedia();
+
+    if (attempt !== this.attemptId) {
+      return;
     }
 
     this.options.onStateChange?.("connecting", "Requesting room token");
 
-    const res = await fetch(this.options.tokenEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        room: this.options.roomName,
-        identity: this.options.identity,
-      }),
-    });
+    let room: Room | null = null;
 
-    if (!res.ok) {
-      this.options.onStateChange?.("disconnected", `Token request failed (${res.status})`);
-      throw new Error(`Failed to fetch LiveKit token: HTTP ${res.status}`);
-    }
+    try {
+      const res = await fetch(this.config.tokenEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room: this.config.roomName,
+          identity: this.config.identity,
+        }),
+      });
 
-    const session = (await res.json()) as TokenResponse;
-    if (!session.url || !session.token) {
-      this.options.onStateChange?.("disconnected", "Invalid token response");
-      throw new Error("Token response missing url or token");
-    }
-
-    const room = new Room({
-      adaptiveStream: true,
-    });
-    this.room = room;
-
-    room.on(RoomEvent.Reconnecting, () => {
-      this.options.onStateChange?.("reconnecting", "Signal reconnecting");
-    });
-
-    room.on(RoomEvent.Reconnected, () => {
-      this.options.onStateChange?.("connected", `Reconnected to ${session.room}`);
-    });
-
-    room.on(RoomEvent.Disconnected, () => {
-      this.clearAttachedMedia();
-      this.options.onStateChange?.("disconnected", "Disconnected from room");
-    });
-
-    room.on(
-      RoomEvent.TrackSubscribed,
-      (
-        track: RemoteTrack,
-        _publication: RemoteTrackPublication,
-        _participant: RemoteParticipant
-      ) => {
-        this.attachTrack(track);
+      if (attempt !== this.attemptId) {
+        return;
       }
-    );
 
-    room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
-      this.detachTrack(track);
-    });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch LiveKit token: HTTP ${res.status}`);
+      }
 
-    room.on(
-      RoomEvent.DataReceived,
-      (
-        payload: Uint8Array,
-        _participant: RemoteParticipant | undefined,
-        _kind: unknown,
-        topic?: string
-      ) => {
-        if (this.options.topic && topic && topic !== this.options.topic) {
-          return;
+      const session = (await res.json()) as TokenResponse;
+
+      if (attempt !== this.attemptId) {
+        return;
+      }
+
+      if (!session.url || !session.token) {
+        throw new Error("Token response missing url or token");
+      }
+
+      room = new Room({ adaptiveStream: true });
+
+      room.on(RoomEvent.Reconnecting, () => {
+        if (attempt !== this.attemptId || this.room !== room) return;
+        this.options.onStateChange?.("reconnecting", "Signal reconnecting");
+      });
+
+      room.on(RoomEvent.Reconnected, () => {
+        if (attempt !== this.attemptId || this.room !== room) return;
+        this.options.onStateChange?.("connected", `Reconnected to ${session.room}`);
+      });
+
+      room.on(RoomEvent.Disconnected, () => {
+        if (attempt !== this.attemptId || this.room !== room) return;
+        this.room = null;
+        this.clearAttachedMedia();
+        this.options.onStateChange?.("disconnected", "Disconnected from room");
+      });
+
+      room.on(
+        RoomEvent.TrackSubscribed,
+        (
+          track: RemoteTrack,
+          _publication: RemoteTrackPublication,
+          _participant: RemoteParticipant
+        ) => {
+          if (attempt !== this.attemptId || this.room !== room) return;
+          this.attachTrack(track);
         }
+      );
 
-        const { event, rawText } = parseDataChannelEvent(payload, this.decoder);
-        if (event) {
-          this.options.onUIEvent?.(event);
-        } else {
-          this.options.onInvalidPayload?.(rawText, topic);
+      room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+        if (attempt !== this.attemptId || this.room !== room) return;
+        this.detachTrack(track);
+      });
+
+      room.on(
+        RoomEvent.DataReceived,
+        (
+          payload: Uint8Array,
+          _participant: RemoteParticipant | undefined,
+          _kind: unknown,
+          topic?: string
+        ) => {
+          if (attempt !== this.attemptId || this.room !== room) return;
+          if (this.config.topic && topic && topic !== this.config.topic) {
+            return;
+          }
+
+          const { event, rawText } = parseDataChannelEvent(payload, this.decoder);
+          if (event) {
+            this.options.onUIEvent?.(event);
+          } else {
+            this.options.onInvalidPayload?.(rawText, topic);
+          }
+        }
+      );
+
+      this.room = room;
+      await room.connect(session.url, session.token);
+
+      if (attempt !== this.attemptId || this.room !== room) {
+        await this.teardownRoom(room);
+        return;
+      }
+
+      if (enableMic) {
+        await room.localParticipant.setMicrophoneEnabled(true);
+      }
+
+      if (attempt !== this.attemptId || this.room !== room) {
+        await this.teardownRoom(room);
+        return;
+      }
+
+      this.options.onStateChange?.("connected", `Connected to ${session.room}`);
+    } catch (err) {
+      const ownsCurrentRoom = room !== null && this.room === room;
+      if (ownsCurrentRoom) {
+        this.room = null;
+      }
+
+      if (room) {
+        try {
+          await this.teardownRoom(room);
+        } catch {
+          // Preserve the original startup error.
         }
       }
-    );
 
-    await room.connect(session.url, session.token);
+      if (attempt === this.attemptId && (ownsCurrentRoom || room === null)) {
+        this.clearAttachedMedia();
+        const detail = err instanceof Error ? err.message : "Connection failed";
+        this.options.onStateChange?.("disconnected", detail);
+      }
 
-    if (enableMic) {
-      await room.localParticipant.setMicrophoneEnabled(true);
+      throw err;
     }
-
-    this.options.onStateChange?.("connected", `Connected to ${session.room}`);
   }
 
   async setMicrophoneEnabled(enabled: boolean): Promise<void> {
@@ -171,13 +231,22 @@ export class AmanLiveKitConciergeClient {
   }
 
   async disconnect(): Promise<void> {
+    this.attemptId += 1;
     const active = this.room;
     this.room = null;
     this.clearAttachedMedia();
+
     if (active) {
-      await active.disconnect();
+      await this.teardownRoom(active);
     }
+
     this.options.onStateChange?.("disconnected");
+  }
+
+  private async teardownRoom(room: Room | null): Promise<void> {
+    if (!room) return;
+    room.removeAllListeners();
+    await room.disconnect();
   }
 
   private attachTrack(track: RemoteTrack): void {
@@ -187,7 +256,7 @@ export class AmanLiveKitConciergeClient {
       this.options.videoContainer.replaceChildren(el);
     } else if (track.kind === Track.Kind.Audio && this.options.audioContainer) {
       const el = track.attach();
-      this.options.audioContainer.replaceChildren(el);
+      el.replaceChildren ? this.options.audioContainer.replaceChildren(el) : null;
     }
   }
 

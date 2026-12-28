@@ -1,6 +1,10 @@
 import "./style.css";
 import { AMAN_PROPERTIES, type AmanProperty } from "./data/amanProperties";
 import { parseAmanUIEvent, type AmanUIEvent } from "./contracts/events";
+import {
+  AmanLiveKitConciergeClient,
+  type ConciergeConnectionState,
+} from "./livekit/client";
 
 interface InquiryDraft {
   slug: string;
@@ -18,6 +22,10 @@ interface AppState {
   compareSlugs: string[];
   inquiryDraft: InquiryDraft | null;
   lastStatus: string;
+  connectionState: ConciergeConnectionState;
+  connectionDetail: string;
+  micEnabled: boolean;
+  invalidPayloadCount: number;
 }
 
 const state: AppState = {
@@ -26,17 +34,67 @@ const state: AppState = {
   focusedSection: null,
   compareSlugs: [],
   inquiryDraft: null,
-  lastStatus: "Concierge ready (local event simulator active)",
+  lastStatus: "Concierge ready (local simulator active)",
+  connectionState: "disconnected",
+  connectionDetail: "Not connected",
+  micEnabled: true,
+  invalidPayloadCount: 0,
 };
 
-function applyUIEvent(raw: unknown): void {
-  const event: AmanUIEvent | null = parseAmanUIEvent(raw);
-  if (!event) {
-    state.lastStatus = "Ignored malformed UI event";
-    render();
-    return;
-  }
+const app = document.querySelector<HTMLDivElement>("#app");
+if (!app) {
+  throw new Error("Missing #app root element");
+}
 
+// Persistent shell so WebRTC media elements survive UI state re-renders.
+app.innerHTML = `
+  <div class="layout">
+    <section id="gallery-pane" class="main-pane"></section>
+    <aside class="concierge-pane">
+      <div class="avatar-frame">
+        <div id="avatar-video" aria-label="Interactive avatar video"></div>
+        <div id="avatar-placeholder">
+          <strong>Interactive Avatar Slot</strong>
+          <div class="notice" style="margin-top: 0.4rem;">
+            LiveKit + Synthesia WebRTC stream mounts here
+          </div>
+        </div>
+      </div>
+      <div id="avatar-audio" hidden></div>
+      <div id="concierge-controls"></div>
+    </aside>
+  </div>
+`;
+
+const galleryPane = document.getElementById("gallery-pane")!;
+const avatarVideoEl = document.getElementById("avatar-video")!;
+const avatarAudioEl = document.getElementById("avatar-audio")!;
+const avatarPlaceholderEl = document.getElementById("avatar-placeholder")!;
+const controlsPane = document.getElementById("concierge-controls")!;
+
+const livekitClient = new AmanLiveKitConciergeClient({
+  tokenEndpoint: "/token",
+  roomName: "aman-concierge-demo",
+  topic: "aman.ui",
+  videoContainer: avatarVideoEl,
+  audioContainer: avatarAudioEl,
+  onStateChange: (nextState, detail) => {
+    state.connectionState = nextState;
+    state.connectionDetail = detail ?? nextState;
+    avatarPlaceholderEl.hidden = nextState === "connected";
+    render();
+  },
+  onUIEvent: (event) => {
+    applyValidatedUIEvent(event);
+  },
+  onInvalidPayload: (_rawText, topic) => {
+    state.invalidPayloadCount += 1;
+    state.lastStatus = `Ignored invalid payload${topic ? ` on ${topic}` : ""} (${state.invalidPayloadCount})`;
+    render();
+  },
+});
+
+function applyValidatedUIEvent(event: AmanUIEvent): void {
   switch (event.type) {
     case "curate": {
       const allowed = new Set(AMAN_PROPERTIES.map((p) => p.slug));
@@ -77,16 +135,23 @@ function applyUIEvent(raw: unknown): void {
   render();
 }
 
+function applyUIEvent(raw: unknown): void {
+  const event: AmanUIEvent | null = parseAmanUIEvent(raw);
+  if (!event) {
+    state.lastStatus = "Ignored malformed UI event";
+    render();
+    return;
+  }
+  applyValidatedUIEvent(event);
+}
+
 function findProperty(slug: string): AmanProperty | undefined {
   return AMAN_PROPERTIES.find((p) => p.slug === slug);
 }
 
 function render(): void {
   const activeId =
-  document.activeElement instanceof HTMLElement ? document.activeElement.id : null;
-  
-  const app = document.querySelector<HTMLDivElement>("#app");
-  if (!app) return;
+    document.activeElement instanceof HTMLElement ? document.activeElement.id : null;
 
   const visible = AMAN_PROPERTIES.filter((p) => state.visibleSlugs.includes(p.slug));
   const compared = state.compareSlugs
@@ -97,99 +162,122 @@ function render(): void {
     ? findProperty(state.inquiryDraft.slug)
     : undefined;
 
-  app.innerHTML = `
-    <div class="layout">
-      <section class="main-pane">
-        <div class="eyebrow">Independent Concept Prototype</div>
-        <h1>Aman Sanctuary Concierge</h1>
-        <p class="subtitle">
-          Interactive voice-and-avatar UI prototype. Commands arrive over a typed LiveKit
-          data channel and can only curate, focus, compare, or stage an inquiry draft.
-        </p>
+  galleryPane.innerHTML = `
+    <div class="eyebrow">Independent Concept Prototype</div>
+    <h1>Aman Sanctuary Concierge</h1>
+    <p class="subtitle">
+      Interactive voice-and-avatar UI prototype. Commands arrive over a typed LiveKit
+      data channel and can only curate, focus, compare, or stage an inquiry draft.
+    </p>
 
-        <div class="grid">
-          ${visible
-            .map((p) => {
-              const isFocused = state.focusedSlug === p.slug;
-              return `
-                <article class="card ${isFocused ? "is-focused" : ""}" data-slug="${p.slug}">
-                  <div class="eyebrow">${p.region} · ${p.setting}</div>
-                  <h2>${p.name}</h2>
-                  <div class="meta">${p.location} · Best: ${p.bestSeason}</div>
-                  <p>${p.tagline}</p>
-                  ${isFocused && state.focusedSection ? `<div class="notice">Section: ${state.focusedSection}</div>` : ""}
-                </article>
-              `;
-            })
+    <div class="grid">
+      ${visible
+        .map((p) => {
+          const isFocused = state.focusedSlug === p.slug;
+          return `
+            <article class="card ${isFocused ? "is-focused" : ""}" data-slug="${p.slug}">
+              <div class="eyebrow">${p.region} · ${p.setting}</div>
+              <h2>${p.name}</h2>
+              <div class="meta">${p.location} · Best: ${p.bestSeason}</div>
+              <p>${p.tagline}</p>
+              ${isFocused && state.focusedSection ? `<div class="notice">Section: ${state.focusedSection}</div>` : ""}
+            </article>
+          `;
+        })
+        .join("")}
+    </div>
+
+    ${
+      compared.length > 0
+        ? `
+      <section class="compare-strip">
+        <div class="eyebrow">Side-by-Side Comparison</div>
+        <div class="grid" style="margin-top: 0.75rem;">
+          ${compared
+            .map(
+              (p) => `
+            <div class="card">
+              <strong>${p.name}</strong>
+              <div class="meta">${p.location}</div>
+              <div class="notice">Suites: ${p.suites.join(", ")}</div>
+            </div>
+          `
+            )
             .join("")}
         </div>
-
-        ${
-          compared.length > 0
-            ? `
-          <section class="compare-strip">
-            <div class="eyebrow">Side-by-Side Comparison</div>
-            <div class="grid" style="margin-top: 0.75rem;">
-              ${compared
-                .map(
-                  (p) => `
-                <div class="card">
-                  <strong>${p.name}</strong>
-                  <div class="meta">${p.location}</div>
-                  <div class="notice">Suites: ${p.suites.join(", ")}</div>
-                </div>
-              `
-                )
-                .join("")}
-            </div>
-          </section>
-        `
-            : ""
-        }
       </section>
+    `
+        : ""
+    }
+  `;
 
-      <aside class="concierge-pane">
-        <div class="avatar-frame">
-          <div>
-            <strong>Interactive Avatar Slot</strong>
-            <div class="notice" style="margin-top: 0.4rem;">
-              LiveKit + Synthesia WebRTC stream mounts here
-            </div>
-          </div>
-        </div>
+  const isLive = state.connectionState === "connected";
+  const isBusy =
+    state.connectionState === "connecting" || state.connectionState === "reconnecting";
 
-        <div class="notice">${state.lastStatus}</div>
+  controlsPane.innerHTML = `
+    <div class="sim-controls">
+      <div class="eyebrow">LiveKit Session · ${state.connectionState}</div>
+      <div class="notice">${state.connectionDetail}</div>
+      ${
+        isLive || isBusy
+          ? `<button id="lk-disconnect">Disconnect</button>`
+          : `<button id="lk-connect" class="primary">Connect Concierge</button>`
+      }
+      <button id="lk-mic" ${!isLive ? "disabled" : ""}>
+        ${state.micEnabled ? "Mute Microphone" : "Unmute Microphone"}
+      </button>
+    </div>
 
-        <div class="sim-controls">
-          <div class="eyebrow">Simulate Data-Channel Events</div>
-          <button id="sim-curate">Curate Asia (Tokyo & Kyoto)</button>
-          <button id="sim-focus">Focus Amangiri (Pavilions)</button>
-          <button id="sim-compare">Compare Tokyo, Kyoto & Amanzoe</button>
-          <button id="sim-stage" class="primary">Stage Kyoto Inquiry Draft</button>
-          <button id="sim-reset">Reset All Sanctuaries</button>
-        </div>
+    <div class="notice" style="margin-top: 1rem;">${state.lastStatus}</div>
 
-        <div class="drawer">
-          <div class="eyebrow">Staged Inquiry (Human Approval Required)</div>
-          ${
-            state.inquiryDraft
-              ? `
-            <p style="margin: 0.5rem 0;">
-              <strong>${draftProperty?.name ?? state.inquiryDraft.slug}</strong><br />
-              ${state.inquiryDraft.suiteType} · ${state.inquiryDraft.guests} guests
-              ${state.inquiryDraft.nights ? `· ${state.inquiryDraft.nights} nights` : ""}
-            </p>
-            ${state.inquiryDraft.notes ? `<div class="notice">Notes: ${state.inquiryDraft.notes}</div>` : ""}
-            <button id="confirm-inquiry" class="primary" style="margin-top: 0.75rem; width: 100%;">
-              Review & Request Concierge Callback
-            </button>
-          `
-              : `<p class="notice">No itinerary staged yet.</p>`
-          }
-        </div>
-      </aside>
+    <div class="sim-controls" style="margin-top: 1rem;">
+      <div class="eyebrow">Offline Simulator</div>
+      <button id="sim-curate">Curate Asia (Tokyo & Kyoto)</button>
+      <button id="sim-focus">Focus Amangiri (Pavilions)</button>
+      <button id="sim-compare">Compare Tokyo, Kyoto & Amanzoe</button>
+      <button id="sim-stage" class="primary">Stage Kyoto Inquiry Draft</button>
+      <button id="sim-reset">Reset All Sanctuaries</button>
+    </div>
+
+    <div class="drawer" style="margin-top: 1rem;">
+      <div class="eyebrow">Staged Inquiry (Human Approval Required)</div>
+      ${
+        state.inquiryDraft
+          ? `
+        <p style="margin: 0.5rem 0;">
+          <strong>${draftProperty?.name ?? state.inquiryDraft.slug}</strong><br />
+          ${state.inquiryDraft.suiteType} · ${state.inquiryDraft.guests} guests
+          ${state.inquiryDraft.nights ? `· ${state.inquiryDraft.nights} nights` : ""}
+        </p>
+        ${state.inquiryDraft.notes ? `<div class="notice">Notes: ${state.inquiryDraft.notes}</div>` : ""}
+        <button id="confirm-inquiry" class="primary" style="margin-top: 0.75rem; width: 100%;">
+          Review & Request Concierge Callback
+        </button>
+      `
+          : `<p class="notice">No itinerary staged yet.</p>`
+      }
     </div>
   `;
+
+  document.getElementById("lk-connect")?.addEventListener("click", () => {
+    void livekitClient.connect(state.micEnabled).catch((err) => {
+      state.lastStatus = err instanceof Error ? err.message : "Failed to connect";
+      render();
+    });
+  });
+
+  document.getElementById("lk-disconnect")?.addEventListener("click", () => {
+    void livekitClient.disconnect();
+  });
+
+  document.getElementById("lk-mic")?.addEventListener("click", () => {
+    const next = !state.micEnabled;
+    state.micEnabled = next;
+    void livekitClient.setMicrophoneEnabled(next);
+    state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
+    render();
+  });
 
   document.getElementById("sim-curate")?.addEventListener("click", () => {
     applyUIEvent({
@@ -240,8 +328,8 @@ function render(): void {
   });
 
   if (activeId) {
-  document.getElementById(activeId)?.focus();
-}
+    document.getElementById(activeId)?.focus();
+  }
 }
 
 render();

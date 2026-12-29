@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent import AMAN_PROPERTIES, build_ui_event
+from events import AMAN_PROPERTIES, build_ui_event
 
 
 def test_curate_filters_unknown_slugs_and_preserves_region() -> None:

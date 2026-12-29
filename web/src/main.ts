@@ -46,6 +46,7 @@ const state: AppState = {
 let sessionId = 0;
 let connectAttempt = 0;
 let micToggleAttempt = 0;
+let isDisconnecting = false;
 let pendingSessionFocus = false;
 
 function escapeHtml(value: string): string {
@@ -107,9 +108,13 @@ const livekitClient = new AmanLiveKitConciergeClient({
   videoContainer: avatarVideoEl,
   audioContainer: avatarAudioEl,
   onStateChange: (nextState, detail) => {
+    if (nextState === "connecting" || nextState === "reconnecting" || nextState === "connected") {
+      isDisconnecting = false;
+    }
     state.connectionState = nextState;
     state.connectionDetail = detail ?? nextState;
     if (nextState === "disconnected") {
+      isDisconnecting = false;
       syncAvatarPlaceholder();
     }
     render();
@@ -246,9 +251,11 @@ function render(): void {
     }
   `;
 
-  const isLive = state.connectionState === "connected";
+  const isLive = state.connectionState === "connected" && !isDisconnecting;
   const isBusy =
-    state.connectionState === "connecting" || state.connectionState === "reconnecting";
+    state.connectionState === "connecting" ||
+    state.connectionState === "reconnecting" ||
+    isDisconnecting;
 
   const draft = state.inquiryDraft;
   const draftHtml = draft
@@ -271,7 +278,7 @@ function render(): void {
       <div class="notice">${escapeHtml(state.connectionDetail)}</div>
       ${
         isLive || isBusy
-          ? `<button id="lk-disconnect" data-session-action="true">Disconnect</button>`
+          ? `<button id="lk-disconnect" data-session-action="true" ${isDisconnecting ? "disabled" : ""}>Disconnect</button>`
           : `<button id="lk-connect" class="primary" data-session-action="true">Connect Concierge</button>`
       }
       <button id="lk-mic" ${!isLive ? "disabled" : ""}>
@@ -297,6 +304,7 @@ function render(): void {
   `;
 
   document.getElementById("lk-connect")?.addEventListener("click", () => {
+    isDisconnecting = false;
     sessionId += 1;
     const currentSession = sessionId;
     const attempt = ++connectAttempt;
@@ -309,26 +317,38 @@ function render(): void {
   });
 
   document.getElementById("lk-disconnect")?.addEventListener("click", () => {
+    if (isDisconnecting) return;
+    isDisconnecting = true;
     sessionId += 1;
     connectAttempt += 1;
+    state.connectionState = "disconnected";
+    state.connectionDetail = "Disconnecting...";
     pendingSessionFocus = true;
-    void livekitClient.disconnect();
+    render();
+    void livekitClient.disconnect().finally(() => {
+      isDisconnecting = false;
+    });
   });
 
   document.getElementById("lk-mic")?.addEventListener("click", () => {
+    if (isDisconnecting || state.connectionState !== "connected") return;
     const currentSession = sessionId;
     const attempt = ++micToggleAttempt;
     const next = !state.micEnabled;
     void livekitClient
       .setMicrophoneEnabled(next)
       .then(() => {
-        if (currentSession !== sessionId || attempt !== micToggleAttempt) return;
+        if (isDisconnecting || currentSession !== sessionId || attempt !== micToggleAttempt) {
+          return;
+        }
         state.micEnabled = next;
         state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
         render();
       })
       .catch((err) => {
-        if (currentSession !== sessionId || attempt !== micToggleAttempt) return;
+        if (isDisconnecting || currentSession !== sessionId || attempt !== micToggleAttempt) {
+          return;
+        }
         state.lastStatus =
           err instanceof Error ? err.message : "Failed to update microphone";
         render();

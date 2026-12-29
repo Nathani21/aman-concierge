@@ -43,6 +43,7 @@ const state: AppState = {
   hasRemoteVideo: false,
 };
 
+let sessionId = 0;
 let connectAttempt = 0;
 let micToggleAttempt = 0;
 let pendingSessionFocus = false;
@@ -296,34 +297,38 @@ function render(): void {
   `;
 
   document.getElementById("lk-connect")?.addEventListener("click", () => {
+    sessionId += 1;
+    const currentSession = sessionId;
     const attempt = ++connectAttempt;
     pendingSessionFocus = true;
     void livekitClient.connect(state.micEnabled).catch((err) => {
-      if (attempt !== connectAttempt) return;
+      if (currentSession !== sessionId || attempt !== connectAttempt) return;
       state.lastStatus = err instanceof Error ? err.message : "Failed to connect";
       render();
     });
   });
 
   document.getElementById("lk-disconnect")?.addEventListener("click", () => {
+    sessionId += 1;
     connectAttempt += 1;
     pendingSessionFocus = true;
     void livekitClient.disconnect();
   });
 
   document.getElementById("lk-mic")?.addEventListener("click", () => {
+    const currentSession = sessionId;
     const attempt = ++micToggleAttempt;
     const next = !state.micEnabled;
     void livekitClient
       .setMicrophoneEnabled(next)
       .then(() => {
-        if (attempt !== micToggleAttempt) return;
+        if (currentSession !== sessionId || attempt !== micToggleAttempt) return;
         state.micEnabled = next;
         state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
         render();
       })
       .catch((err) => {
-        if (attempt !== micToggleAttempt) return;
+        if (currentSession !== sessionId || attempt !== micToggleAttempt) return;
         state.lastStatus =
           err instanceof Error ? err.message : "Failed to update microphone";
         render();

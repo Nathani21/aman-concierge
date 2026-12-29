@@ -26,6 +26,7 @@ interface AppState {
   connectionDetail: string;
   micEnabled: boolean;
   invalidPayloadCount: number;
+  hasRemoteVideo: boolean;
 }
 
 const state: AppState = {
@@ -39,7 +40,21 @@ const state: AppState = {
   connectionDetail: "Not connected",
   micEnabled: true,
   invalidPayloadCount: 0,
+  hasRemoteVideo: false,
 };
+
+let connectAttempt = 0;
+let micToggleAttempt = 0;
+let pendingSessionFocus = false;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
@@ -72,6 +87,18 @@ const avatarAudioEl = document.getElementById("avatar-audio")!;
 const avatarPlaceholderEl = document.getElementById("avatar-placeholder")!;
 const controlsPane = document.getElementById("concierge-controls")!;
 
+function syncAvatarPlaceholder(): void {
+  const hasVideo = avatarVideoEl.querySelector("video, canvas") !== null;
+  state.hasRemoteVideo = hasVideo;
+  avatarPlaceholderEl.hidden = hasVideo;
+}
+
+const videoObserver = new MutationObserver(() => {
+  syncAvatarPlaceholder();
+});
+videoObserver.observe(avatarVideoEl, { childList: true, subtree: true });
+syncAvatarPlaceholder();
+
 const livekitClient = new AmanLiveKitConciergeClient({
   tokenEndpoint: "/token",
   roomName: "aman-concierge-demo",
@@ -81,7 +108,9 @@ const livekitClient = new AmanLiveKitConciergeClient({
   onStateChange: (nextState, detail) => {
     state.connectionState = nextState;
     state.connectionDetail = detail ?? nextState;
-    avatarPlaceholderEl.hidden = nextState === "connected";
+    if (nextState === "disconnected") {
+      syncAvatarPlaceholder();
+    }
     render();
   },
   onUIEvent: (event) => {
@@ -89,7 +118,8 @@ const livekitClient = new AmanLiveKitConciergeClient({
   },
   onInvalidPayload: (_rawText, topic) => {
     state.invalidPayloadCount += 1;
-    state.lastStatus = `Ignored invalid payload${topic ? ` on ${topic}` : ""} (${state.invalidPayloadCount})`;
+    const suffix = topic ? ` on ${escapeHtml(topic)}` : "";
+    state.lastStatus = `Ignored invalid payload${suffix} (${state.invalidPayloadCount})`;
     render();
   },
 });
@@ -174,13 +204,17 @@ function render(): void {
       ${visible
         .map((p) => {
           const isFocused = state.focusedSlug === p.slug;
+          const sectionNote =
+            isFocused && state.focusedSection
+              ? `<div class="notice">Section: ${escapeHtml(state.focusedSection)}</div>`
+              : "";
           return `
-            <article class="card ${isFocused ? "is-focused" : ""}" data-slug="${p.slug}">
-              <div class="eyebrow">${p.region} · ${p.setting}</div>
-              <h2>${p.name}</h2>
-              <div class="meta">${p.location} · Best: ${p.bestSeason}</div>
-              <p>${p.tagline}</p>
-              ${isFocused && state.focusedSection ? `<div class="notice">Section: ${state.focusedSection}</div>` : ""}
+            <article class="card ${isFocused ? "is-focused" : ""}" data-slug="${escapeHtml(p.slug)}">
+              <div class="eyebrow">${escapeHtml(p.region)} · ${escapeHtml(p.setting)}</div>
+              <h2>${escapeHtml(p.name)}</h2>
+              <div class="meta">${escapeHtml(p.location)} · Best: ${escapeHtml(p.bestSeason)}</div>
+              <p>${escapeHtml(p.tagline)}</p>
+              ${sectionNote}
             </article>
           `;
         })
@@ -197,9 +231,9 @@ function render(): void {
             .map(
               (p) => `
             <div class="card">
-              <strong>${p.name}</strong>
-              <div class="meta">${p.location}</div>
-              <div class="notice">Suites: ${p.suites.join(", ")}</div>
+              <strong>${escapeHtml(p.name)}</strong>
+              <div class="meta">${escapeHtml(p.location)}</div>
+              <div class="notice">Suites: ${escapeHtml(p.suites.join(", "))}</div>
             </div>
           `
             )
@@ -215,21 +249,36 @@ function render(): void {
   const isBusy =
     state.connectionState === "connecting" || state.connectionState === "reconnecting";
 
+  const draft = state.inquiryDraft;
+  const draftHtml = draft
+    ? `
+        <p style="margin: 0.5rem 0;">
+          <strong>${escapeHtml(draftProperty?.name ?? draft.slug)}</strong><br />
+          ${escapeHtml(draft.suiteType)} · ${draft.guests} guests
+          ${draft.nights ? `· ${draft.nights} nights` : ""}
+        </p>
+        ${draft.notes ? `<div class="notice">Notes: ${escapeHtml(draft.notes)}</div>` : ""}
+        <button id="confirm-inquiry" class="primary" style="margin-top: 0.75rem; width: 100%;">
+          Review & Request Concierge Callback
+        </button>
+      `
+    : `<p class="notice">No itinerary staged yet.</p>`;
+
   controlsPane.innerHTML = `
     <div class="sim-controls">
-      <div class="eyebrow">LiveKit Session · ${state.connectionState}</div>
-      <div class="notice">${state.connectionDetail}</div>
+      <div class="eyebrow">LiveKit Session · ${escapeHtml(state.connectionState)}</div>
+      <div class="notice">${escapeHtml(state.connectionDetail)}</div>
       ${
         isLive || isBusy
-          ? `<button id="lk-disconnect">Disconnect</button>`
-          : `<button id="lk-connect" class="primary">Connect Concierge</button>`
+          ? `<button id="lk-disconnect" data-session-action="true">Disconnect</button>`
+          : `<button id="lk-connect" class="primary" data-session-action="true">Connect Concierge</button>`
       }
       <button id="lk-mic" ${!isLive ? "disabled" : ""}>
         ${state.micEnabled ? "Mute Microphone" : "Unmute Microphone"}
       </button>
     </div>
 
-    <div class="notice" style="margin-top: 1rem;">${state.lastStatus}</div>
+    <div class="notice" style="margin-top: 1rem;">${escapeHtml(state.lastStatus)}</div>
 
     <div class="sim-controls" style="margin-top: 1rem;">
       <div class="eyebrow">Offline Simulator</div>
@@ -242,41 +291,43 @@ function render(): void {
 
     <div class="drawer" style="margin-top: 1rem;">
       <div class="eyebrow">Staged Inquiry (Human Approval Required)</div>
-      ${
-        state.inquiryDraft
-          ? `
-        <p style="margin: 0.5rem 0;">
-          <strong>${draftProperty?.name ?? state.inquiryDraft.slug}</strong><br />
-          ${state.inquiryDraft.suiteType} · ${state.inquiryDraft.guests} guests
-          ${state.inquiryDraft.nights ? `· ${state.inquiryDraft.nights} nights` : ""}
-        </p>
-        ${state.inquiryDraft.notes ? `<div class="notice">Notes: ${state.inquiryDraft.notes}</div>` : ""}
-        <button id="confirm-inquiry" class="primary" style="margin-top: 0.75rem; width: 100%;">
-          Review & Request Concierge Callback
-        </button>
-      `
-          : `<p class="notice">No itinerary staged yet.</p>`
-      }
+      ${draftHtml}
     </div>
   `;
 
   document.getElementById("lk-connect")?.addEventListener("click", () => {
+    const attempt = ++connectAttempt;
+    pendingSessionFocus = true;
     void livekitClient.connect(state.micEnabled).catch((err) => {
+      if (attempt !== connectAttempt) return;
       state.lastStatus = err instanceof Error ? err.message : "Failed to connect";
       render();
     });
   });
 
   document.getElementById("lk-disconnect")?.addEventListener("click", () => {
+    connectAttempt += 1;
+    pendingSessionFocus = true;
     void livekitClient.disconnect();
   });
 
   document.getElementById("lk-mic")?.addEventListener("click", () => {
+    const attempt = ++micToggleAttempt;
     const next = !state.micEnabled;
-    state.micEnabled = next;
-    void livekitClient.setMicrophoneEnabled(next);
-    state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
-    render();
+    void livekitClient
+      .setMicrophoneEnabled(next)
+      .then(() => {
+        if (attempt !== micToggleAttempt) return;
+        state.micEnabled = next;
+        state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
+        render();
+      })
+      .catch((err) => {
+        if (attempt !== micToggleAttempt) return;
+        state.lastStatus =
+          err instanceof Error ? err.message : "Failed to update microphone";
+        render();
+      });
   });
 
   document.getElementById("sim-curate")?.addEventListener("click", () => {
@@ -327,7 +378,10 @@ function render(): void {
     render();
   });
 
-  if (activeId) {
+  if (pendingSessionFocus) {
+    pendingSessionFocus = false;
+    controlsPane.querySelector<HTMLElement>("[data-session-action='true']")?.focus();
+  } else if (activeId) {
     document.getElementById(activeId)?.focus();
   }
 }

@@ -327,6 +327,7 @@ function render(): void {
     render();
     void livekitClient.disconnect().finally(() => {
       isDisconnecting = false;
+      render();
     });
   });
 
@@ -404,8 +405,13 @@ function render(): void {
   });
 
   if (pendingSessionFocus) {
-    pendingSessionFocus = false;
-    controlsPane.querySelector<HTMLElement>("[data-session-action='true']")?.focus();
+    const sessionBtn = controlsPane.querySelector<HTMLButtonElement>(
+      "[data-session-action='true']"
+    );
+    if (sessionBtn && !sessionBtn.disabled) {
+      pendingSessionFocus = false;
+      sessionBtn.focus();
+    }
   } else if (activeId) {
     document.getElementById(activeId)?.focus();
   }

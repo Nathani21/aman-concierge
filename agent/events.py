@@ -62,7 +62,7 @@ AMAN_PROPERTIES: dict[str, dict[str, Any]] = {
 }
 
 ALLOWED_SLUGS = tuple(AMAN_PROPERTIES.keys())
-ALLOWED_SECTIONS = ("overview", "pavilions", "dining", "wellness", "location")
+ALLOWED_SECTIONS = ("overview", "pavilions", "dining", "wellness")
 
 
 def build_ui_event(event_type: str, **payload: Any) -> dict[str, Any]:
@@ -93,13 +93,15 @@ def build_ui_event(event_type: str, **payload: Any) -> dict[str, Any]:
         slugs = [s for s in raw_slugs if isinstance(s, str) and s in AMAN_PROPERTIES]
         if len(slugs) < 2:
             raise ValueError("Compare requires at least two valid sanctuary slugs.")
-        return {"type": "compare", "slugs": slugs[:4]}
+        return {"type": "compare", "slugs": slugs[:3]}
 
     if event_type == "stage_inquiry":
         slug = payload.get("slug")
         if not isinstance(slug, str) or slug not in AMAN_PROPERTIES:
             raise ValueError(f"Unknown sanctuary slug: {slug!r}")
-        suite_type = str(payload.get("suiteType") or "Signature Pavilion").strip()
+        raw_suite = payload.get("suiteType")
+        stripped_suite = str(raw_suite).strip() if raw_suite is not None else ""
+        suite_type = stripped_suite or "Signature Pavilion"
         guests = max(1, min(12, int(payload.get("guests", 2))))
         event = {
             "type": "stage_inquiry",

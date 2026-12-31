@@ -9,6 +9,7 @@ from livekit import api
 load_dotenv()
 
 DEFAULT_ROOM = os.getenv("LIVEKIT_ROOM_NAME", "aman-concierge-demo")
+MAX_IDENTIFIER_LENGTH = 128
 
 
 def _require_livekit_credentials() -> tuple[str, str, str]:
@@ -40,9 +41,36 @@ async def token_handler(request: web.Request) -> web.Response:
     if not isinstance(body, dict):
         return web.json_response({"error": "Expected JSON object"}, status=400)
 
-    room_name = str(body.get("room") or DEFAULT_ROOM).strip()[:128] or DEFAULT_ROOM
-    raw_identity = str(body.get("identity") or "").strip()
-    identity = raw_identity[:128] if raw_identity else f"guest-{uuid.uuid4().hex[:8]}"
+    raw_room = body.get("room")
+    if raw_room is None or raw_room == "":
+        room_name = DEFAULT_ROOM
+    else:
+        if not isinstance(raw_room, str):
+            return web.json_response({"error": "room must be a string"}, status=400)
+        room_name = raw_room.strip()
+        if not room_name:
+            return web.json_response({"error": "room must not be blank"}, status=400)
+        if len(room_name) > MAX_IDENTIFIER_LENGTH:
+            return web.json_response(
+                {"error": f"room exceeds maximum length of {MAX_IDENTIFIER_LENGTH}"},
+                status=400,
+            )
+
+    raw_identity = body.get("identity")
+    if raw_identity is None or raw_identity == "":
+        identity = f"guest-{uuid.uuid4().hex[:8]}"
+    else:
+        if not isinstance(raw_identity, str):
+            return web.json_response({"error": "identity must be a string"}, status=400)
+        trimmed_identity = raw_identity.strip()
+        if not trimmed_identity:
+            return web.json_response({"error": "identity must not be blank"}, status=400)
+        if len(trimmed_identity) > MAX_IDENTIFIER_LENGTH:
+            return web.json_response(
+                {"error": f"identity exceeds maximum length of {MAX_IDENTIFIER_LENGTH}"},
+                status=400,
+            )
+        identity = trimmed_identity
 
     grant = api.VideoGrants(
         room_join=True,

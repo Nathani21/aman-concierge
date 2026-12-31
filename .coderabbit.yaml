@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Explain the why behind each suggestion. The author is learning, so keep it clear and concrete."
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/*.png"
+    - "!**/*.svg"
+    - "!**/dist/**"
+  path_instructions:
+    - path: "agent/events.py"
+      instructions: >-
+        Pure logic. Must not import LiveKit, aiohttp or dotenv. Its limits and
+        allowed values must match web/src/contracts/events.ts. Every change needs tests.
+    - path: "agent/agent.py"
+      instructions: >-
+        The concierge is read-only: it may filter, focus, compare and draft an
+        inquiry. Flag any tool that books, charges or confirms anything.
+    - path: "agent/server.py"
+      instructions: >-
+        Mints LiveKit tokens. Treat every request as hostile. API secrets must
+        never appear in a response or a log.
+    - path: "web/src/contracts/events.ts"
+      instructions: >-
+        Validates untrusted messages. Must stay free of DOM and LiveKit imports,
+        and its limits must match agent/events.py. Every change needs tests.
+    - path: "web/src/**/*.ts"
+      instructions: >-
+        Text from the agent is untrusted. Flag any that reaches innerHTML without
+        escapeHtml. After every await, stale results must be dropped.
+    - path: ".github/workflows/**"
+      instructions: >-
+        The job must stay named "test", because branch protection requires that check.
+
+chat:
+  auto_reply: true

@@ -1,62 +1,109 @@
+from __future__ import annotations
+
 import os
+import uuid
 from aiohttp import web
 from dotenv import load_dotenv
 from livekit import api
 
 load_dotenv()
 
-LIVEKIT_URL = os.getenv("LIVEKIT_URL", "")
-LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "")
-LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "")
+DEFAULT_ROOM = os.getenv("LIVEKIT_ROOM_NAME", "aman-concierge-demo")
+MAX_IDENTIFIER_LENGTH = 128
 
 
-async def health(request: web.Request) -> web.Response:
+def _require_livekit_credentials() -> tuple[str, str, str]:
+    url = os.getenv("LIVEKIT_URL", "").strip()
+    api_key = os.getenv("LIVEKIT_API_KEY", "").strip()
+    api_secret = os.getenv("LIVEKIT_API_SECRET", "").strip()
+    if not url or not api_key or not api_secret:
+        raise RuntimeError(
+            "LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET must all be set."
+        )
+    return url, api_key, api_secret
+
+
+async def health_handler(_request: web.Request) -> web.Response:
     return web.json_response({"status": "ok", "service": "aman-concierge-token-server"})
 
 
-async def create_token(request: web.Request) -> web.Response:
-    if not (LIVEKIT_URL and LIVEKIT_API_KEY and LIVEKIT_API_SECRET):
-        return web.json_response(
-            {"error": "LiveKit environment variables are not configured"},
-            status=500,
-        )
+async def token_handler(request: web.Request) -> web.Response:
+    try:
+        url, api_key, api_secret = _require_livekit_credentials()
+    except RuntimeError as exc:
+        return web.json_response({"error": str(exc)}, status=500)
 
-    if request.can_read_body:
-        try:
-            body = await request.json()
-        except Exception:
-            return web.json_response({"error": "Invalid JSON body"}, status=400)
-        if not isinstance(body, dict):
-            return web.json_response({"error": "JSON body must be an object"}, status=400)
+    try:
+        body = await request.json() if request.can_read_body else {}
+    except Exception:
+        return web.json_response({"error": "Invalid JSON body"}, status=400)
+
+    if not isinstance(body, dict):
+        return web.json_response({"error": "Expected JSON object"}, status=400)
+
+    raw_room = body.get("room")
+    if raw_room is None or raw_room == "":
+        room_name = DEFAULT_ROOM
     else:
-        body = {}
-
-    room_name = str(body.get("room", "aman-concierge-demo"))
-    identity = str(body.get("identity", "guest"))
-
-    token = (
-        api.AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET)
-        .with_identity(identity)
-        .with_grants(
-            api.VideoGrants(
-                room_join=True,
-                room=room_name,
-                can_publish=True,
-                can_subscribe=True,
+        if not isinstance(raw_room, str):
+            return web.json_response({"error": "room must be a string"}, status=400)
+        room_name = raw_room.strip()
+        if not room_name:
+            return web.json_response({"error": "room must not be blank"}, status=400)
+        if len(room_name) > MAX_IDENTIFIER_LENGTH:
+            return web.json_response(
+                {"error": f"room exceeds maximum length of {MAX_IDENTIFIER_LENGTH}"},
+                status=400,
             )
-        )
+
+    raw_identity = body.get("identity")
+    if raw_identity is None or raw_identity == "":
+        identity = f"guest-{uuid.uuid4().hex[:8]}"
+    else:
+        if not isinstance(raw_identity, str):
+            return web.json_response({"error": "identity must be a string"}, status=400)
+        trimmed_identity = raw_identity.strip()
+        if not trimmed_identity:
+            return web.json_response({"error": "identity must not be blank"}, status=400)
+        if len(trimmed_identity) > MAX_IDENTIFIER_LENGTH:
+            return web.json_response(
+                {"error": f"identity exceeds maximum length of {MAX_IDENTIFIER_LENGTH}"},
+                status=400,
+            )
+        identity = trimmed_identity
+
+    grant = api.VideoGrants(
+        room_join=True,
+        room=room_name,
+        can_publish=True,
+        can_subscribe=True,
+        can_publish_data=True,
+    )
+    token = (
+        api.AccessToken(api_key, api_secret)
+        .with_identity(identity)
+        .with_name(identity)
+        .with_grants(grant)
         .to_jwt()
     )
 
-    return web.json_response({"url": LIVEKIT_URL, "room": room_name, "token": token})
+    return web.json_response(
+        {
+            "url": url,
+            "room": room_name,
+            "token": token,
+        }
+    )
 
 
-def make_app() -> web.Application:
+def create_app() -> web.Application:
     app = web.Application()
-    app.router.add_get("/health", health)
-    app.router.add_post("/token", create_token)
+    app.router.add_get("/health", health_handler)
+    app.router.add_post("/token", token_handler)
     return app
 
 
 if __name__ == "__main__":
-    web.run_app(make_app(), host="127.0.0.1", port=8080)
+    host = os.getenv("TOKEN_SERVER_HOST", "127.0.0.1")
+    port = int(os.getenv("TOKEN_SERVER_PORT", "8080"))
+    web.run_app(create_app(), host=host, port=port)

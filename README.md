@@ -68,7 +68,7 @@ python agent.py dev
 
 ## Run the tests
 
-Website (18 tests):
+Website (19 tests):
 
 ```powershell
 cd web

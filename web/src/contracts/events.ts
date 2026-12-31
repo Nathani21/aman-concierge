@@ -19,6 +19,9 @@ export type ConciergeUIEvent =
 const VALID_SECTIONS = new Set<SectionName>(["overview", "rooms", "dining", "wellness"]);
 
 const MAX_COMPARED = 3;
+const MAX_GUESTS = 12;
+const MAX_NIGHTS = 60;
+const MAX_NOTES_LENGTH = 400;
 
 /** Keeps known hotels only, each one once, in the order given. */
 function knownSlugs(raw: unknown[]): string[] {
@@ -67,7 +70,7 @@ export function parseConciergeUIEvent(raw: unknown): ConciergeUIEvent | null {
     typeof e.slug === "string" &&
     typeof e.roomType === "string" &&
     typeof e.guests === "number" &&
-    Number.isFinite(e.guests) &&
+    Number.isInteger(e.guests) &&
     e.guests >= 1
   ) {
     const hotel = findHotel(e.slug);
@@ -79,11 +82,11 @@ export function parseConciergeUIEvent(raw: unknown): ConciergeUIEvent | null {
       roomType: room.name,
       checkIn: typeof e.checkIn === "string" ? e.checkIn : undefined,
       nights:
-        typeof e.nights === "number" && Number.isFinite(e.nights) && e.nights >= 1
-          ? e.nights
+        typeof e.nights === "number" && Number.isInteger(e.nights) && e.nights >= 1
+          ? Math.min(e.nights, MAX_NIGHTS)
           : undefined,
-      guests: Math.floor(e.guests),
-      notes: typeof e.notes === "string" ? e.notes : undefined,
+      guests: Math.min(e.guests, MAX_GUESTS),
+      notes: typeof e.notes === "string" ? e.notes.slice(0, MAX_NOTES_LENGTH) : undefined,
     };
   }
 

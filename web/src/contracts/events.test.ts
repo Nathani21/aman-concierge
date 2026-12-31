@@ -55,6 +55,23 @@ describe("parseConciergeUIEvent", () => {
     expect(parseConciergeUIEvent({ ...inquiry, roomType: "Star Room" })).toBeNull();
   });
 
+  it("applies the same number and length limits as the agent", () => {
+    const inquiry = {
+      type: "stage_inquiry",
+      slug: "requies-obudu",
+      roomType: "Mist Cottage",
+      guests: 2,
+    };
+    expect(parseConciergeUIEvent(inquiry)).toMatchObject({ guests: 2 });
+    expect(parseConciergeUIEvent({ ...inquiry, guests: 2.5 })).toBeNull();
+    expect(parseConciergeUIEvent({ ...inquiry, nights: 2.5 })).toMatchObject({
+      nights: undefined,
+    });
+    expect(
+      parseConciergeUIEvent({ ...inquiry, guests: 99, nights: 99, notes: "x".repeat(500) })
+    ).toMatchObject({ guests: 12, nights: 60, notes: "x".repeat(400) });
+  });
+
   it("rejects unknown or malformed payloads", () => {
     expect(parseConciergeUIEvent({ type: "delete_all" })).toBeNull();
     expect(parseConciergeUIEvent(null)).toBeNull();

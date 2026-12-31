@@ -70,6 +70,11 @@ describe("parseConciergeUIEvent", () => {
     expect(
       parseConciergeUIEvent({ ...inquiry, guests: 99, nights: 99, notes: "x".repeat(500) })
     ).toMatchObject({ guests: 12, nights: 60, notes: "x".repeat(400) });
+    // An emoji counts as one character, as in Python, and is never cut in half.
+    const emojiAtLimit = "x".repeat(399) + "😀";
+    expect(parseConciergeUIEvent({ ...inquiry, notes: emojiAtLimit + "x" })).toMatchObject({
+      notes: emojiAtLimit,
+    });
   });
 
   it("rejects unknown or malformed payloads", () => {

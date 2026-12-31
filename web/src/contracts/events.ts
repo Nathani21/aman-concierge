@@ -86,7 +86,11 @@ export function parseConciergeUIEvent(raw: unknown): ConciergeUIEvent | null {
           ? Math.min(e.nights, MAX_NIGHTS)
           : undefined,
       guests: Math.min(e.guests, MAX_GUESTS),
-      notes: typeof e.notes === "string" ? e.notes.slice(0, MAX_NOTES_LENGTH) : undefined,
+      // Array.from counts characters as Python does, so an emoji is never cut in half.
+      notes:
+        typeof e.notes === "string"
+          ? Array.from(e.notes).slice(0, MAX_NOTES_LENGTH).join("")
+          : undefined,
     };
   }
 

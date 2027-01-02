@@ -1,424 +1,279 @@
+import "@fontsource/marcellus/latin.css";
+import "@fontsource-variable/hanken-grotesk/wght.css";
 import "./style.css";
-import { HOTELS, findHotel, type Hotel } from "./data/hotels";
 import { parseConciergeUIEvent, type ConciergeUIEvent } from "./contracts/events";
-import {
-  ConciergeClient,
-  type ConciergeConnectionState,
-} from "./livekit/client";
+import { findHotel } from "./data/hotels";
+import { escapeHtml } from "./lib/html";
+import { applyEvent, initialPageState, scrollTarget, type InquiryDraft } from "./lib/page-state";
+import { ConciergeClient, type ConciergeConnectionState } from "./livekit/client";
+import { pageHtml, scrollToId, updatePage } from "./ui/page";
 
-interface InquiryDraft {
-  slug: string;
-  roomType: string;
-  checkIn?: string;
-  nights?: number;
-  guests: number;
-  notes?: string;
-}
-
-interface AppState {
-  visibleSlugs: string[];
-  focusedSlug: string | null;
-  focusedSection: string | null;
-  compareSlugs: string[];
-  inquiryDraft: InquiryDraft | null;
-  lastStatus: string;
-  connectionState: ConciergeConnectionState;
-  connectionDetail: string;
-  micEnabled: boolean;
-  invalidPayloadCount: number;
-  hasRemoteVideo: boolean;
-}
-
-const state: AppState = {
-  visibleSlugs: HOTELS.map((p) => p.slug),
-  focusedSlug: null,
-  focusedSection: null,
-  compareSlugs: [],
-  inquiryDraft: null,
-  lastStatus: "Concierge ready (local simulator active)",
-  connectionState: "disconnected",
-  connectionDetail: "Not connected",
-  micEnabled: true,
-  invalidPayloadCount: 0,
-  hasRemoteVideo: false,
-};
-
-let sessionId = 0;
-let connectAttempt = 0;
-let micToggleAttempt = 0;
-let isDisconnecting = false;
-let pendingSessionFocus = false;
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-const app = document.querySelector<HTMLDivElement>("#app");
-if (!app) {
-  throw new Error("Missing #app root element");
-}
-
-// Persistent shell so WebRTC media elements survive UI state re-renders.
-app.innerHTML = `
-  <div class="layout">
-    <section id="gallery-pane" class="main-pane"></section>
-    <aside class="concierge-pane">
-      <div class="avatar-frame">
-        <div id="avatar-video" aria-label="Interactive avatar video"></div>
-        <div id="avatar-placeholder">
-          <strong>Interactive Avatar Slot</strong>
-          <div class="notice" style="margin-top: 0.4rem;">
-            LiveKit + Synthesia WebRTC stream mounts here
-          </div>
-        </div>
-      </div>
-      <div id="avatar-audio" hidden></div>
-      <div id="concierge-controls"></div>
-    </aside>
-  </div>
-`;
-
-const galleryPane = document.getElementById("gallery-pane")!;
-const avatarVideoEl = document.getElementById("avatar-video")!;
-const avatarAudioEl = document.getElementById("avatar-audio")!;
-const avatarPlaceholderEl = document.getElementById("avatar-placeholder")!;
-const controlsPane = document.getElementById("concierge-controls")!;
-
-function syncAvatarPlaceholder(): void {
-  const hasVideo = avatarVideoEl.querySelector("video, canvas") !== null;
-  state.hasRemoteVideo = hasVideo;
-  avatarPlaceholderEl.hidden = hasVideo;
-}
-
-const videoObserver = new MutationObserver(() => {
-  syncAvatarPlaceholder();
-});
-videoObserver.observe(avatarVideoEl, { childList: true, subtree: true });
-syncAvatarPlaceholder();
-
-const livekitClient = new ConciergeClient({
-  tokenEndpoint: "/token",
-  roomName: "requies-demo",
-  topic: "requies.ui",
-  videoContainer: avatarVideoEl,
-  audioContainer: avatarAudioEl,
-  onStateChange: (nextState, detail) => {
-    if (nextState === "connecting" || nextState === "reconnecting" || nextState === "connected") {
-      isDisconnecting = false;
-    }
-    state.connectionState = nextState;
-    state.connectionDetail = detail ?? nextState;
-    if (nextState === "disconnected") {
-      isDisconnecting = false;
-      syncAvatarPlaceholder();
-    }
-    render();
+/** What a visitor might say, with the event the concierge would send in reply. */
+const EXAMPLES = [
+  {
+    label: "Show me the hotels in Asia",
+    event: { type: "curate", region: "Asia", slugs: ["requies-yakushima", "requies-raja-ampat"] },
   },
-  onUIEvent: (event) => {
-    applyValidatedUIEvent(event);
+  {
+    label: "What rooms are there in Atacama?",
+    event: { type: "focus", slug: "requies-atacama", section: "rooms" },
   },
-  onInvalidPayload: (_rawText, topic) => {
-    state.invalidPayloadCount += 1;
-    const suffix = topic ? ` on ${escapeHtml(topic)}` : "";
-    state.lastStatus = `Ignored invalid payload${suffix} (${state.invalidPayloadCount})`;
-    render();
+  {
+    label: "Compare Yakushima, Obudu and Lofoten",
+    event: { type: "compare", slugs: ["requies-yakushima", "requies-obudu", "requies-lofoten"] },
   },
-});
-
-function applyValidatedUIEvent(event: ConciergeUIEvent): void {
-  switch (event.type) {
-    case "curate": {
-      state.visibleSlugs =
-        event.slugs.length > 0 ? event.slugs : HOTELS.map((hotel) => hotel.slug);
-      state.lastStatus = `Curated ${state.visibleSlugs.length} hotels`;
-      break;
-    }
-    case "focus": {
-      state.focusedSlug = event.slug;
-      state.focusedSection = event.section ?? "overview";
-      if (!state.visibleSlugs.includes(event.slug)) {
-        state.visibleSlugs = [...state.visibleSlugs, event.slug];
-      }
-      state.lastStatus = `Focused ${event.slug} (${state.focusedSection})`;
-      break;
-    }
-    case "compare": {
-      state.compareSlugs = event.slugs;
-      state.lastStatus = `Comparing ${event.slugs.length} hotels`;
-      break;
-    }
-    case "stage_inquiry": {
-      state.inquiryDraft = {
-        slug: event.slug,
-        roomType: event.roomType,
-        checkIn: event.checkIn,
-        nights: event.nights,
-        guests: event.guests,
-        notes: event.notes,
-      };
-      state.focusedSlug = event.slug;
-      state.lastStatus = `Staged inquiry for ${event.slug} (awaiting confirmation)`;
-      break;
-    }
-  }
-
-  render();
-}
-
-function applyUIEvent(raw: unknown): void {
-  const event: ConciergeUIEvent | null = parseConciergeUIEvent(raw);
-  if (!event) {
-    state.lastStatus = "Ignored malformed UI event";
-    render();
-    return;
-  }
-  applyValidatedUIEvent(event);
-}
-
-/** Lists what a focused hotel offers in one section; the overview adds nothing. */
-function sectionHtml(hotel: Hotel, section: string | null): string {
-  if (section !== "rooms" && section !== "dining" && section !== "wellness") return "";
-  const items = hotel[section]
-    .map(
-      (item) =>
-        `<li><strong>${escapeHtml(item.name)}</strong>: ${escapeHtml(item.description)}</li>`
-    )
-    .join("");
-  return `<ul class="notice">${items}</ul>`;
-}
-
-function render(): void {
-  const activeId =
-    document.activeElement instanceof HTMLElement ? document.activeElement.id : null;
-
-  const visible = HOTELS.filter((p) => state.visibleSlugs.includes(p.slug));
-  const compared = state.compareSlugs
-    .map(findHotel)
-    .filter((p): p is Hotel => Boolean(p));
-
-  const draftHotel = state.inquiryDraft
-    ? findHotel(state.inquiryDraft.slug)
-    : undefined;
-
-  galleryPane.innerHTML = `
-    <div class="eyebrow">Fictional hotels, for demonstration only</div>
-    <h1>Requies</h1>
-    <p class="subtitle">
-      Interactive voice-and-avatar UI prototype. Commands arrive over a typed LiveKit
-      data channel and can only curate, focus, compare, or stage an inquiry draft.
-    </p>
-
-    <div class="grid">
-      ${visible
-        .map((p) => {
-          const isFocused = state.focusedSlug === p.slug;
-          const sectionNote = isFocused ? sectionHtml(p, state.focusedSection) : "";
-          return `
-            <article class="card ${isFocused ? "is-focused" : ""}" data-slug="${escapeHtml(p.slug)}">
-              <div class="eyebrow">${escapeHtml(p.region)} · ${escapeHtml(p.setting)}</div>
-              <h2>${escapeHtml(p.name)}</h2>
-              <div class="meta">${escapeHtml(p.location)} · Best: ${escapeHtml(p.bestSeason)}</div>
-              <p>${escapeHtml(p.tagline)}</p>
-              ${sectionNote}
-            </article>
-          `;
-        })
-        .join("")}
-    </div>
-
-    ${
-      compared.length > 0
-        ? `
-      <section class="compare-strip">
-        <div class="eyebrow">Side-by-Side Comparison</div>
-        <div class="grid" style="margin-top: 0.75rem;">
-          ${compared
-            .map(
-              (p) => `
-            <div class="card">
-              <strong>${escapeHtml(p.name)}</strong>
-              <div class="meta">${escapeHtml(p.location)}</div>
-              <div class="notice">Rooms: ${escapeHtml(p.rooms.map((room) => room.name).join(", "))}</div>
-            </div>
-          `
-            )
-            .join("")}
-        </div>
-      </section>
-    `
-        : ""
-    }
-  `;
-
-  const isLive = state.connectionState === "connected" && !isDisconnecting;
-  const isBusy =
-    state.connectionState === "connecting" ||
-    state.connectionState === "reconnecting" ||
-    isDisconnecting;
-
-  const draft = state.inquiryDraft;
-  const draftHtml = draft
-    ? `
-        <p style="margin: 0.5rem 0;">
-          <strong>${escapeHtml(draftHotel?.name ?? draft.slug)}</strong><br />
-          ${escapeHtml(draft.roomType)} · ${draft.guests} guests
-          ${draft.nights ? `· ${draft.nights} nights` : ""}
-        </p>
-        ${draft.notes ? `<div class="notice">Notes: ${escapeHtml(draft.notes)}</div>` : ""}
-        <button id="confirm-inquiry" class="primary" style="margin-top: 0.75rem; width: 100%;">
-          Review & Request Concierge Callback
-        </button>
-      `
-    : `<p class="notice">No itinerary staged yet.</p>`;
-
-  controlsPane.innerHTML = `
-    <div class="sim-controls">
-      <div class="eyebrow">LiveKit Session · ${escapeHtml(state.connectionState)}</div>
-      <div class="notice">${escapeHtml(state.connectionDetail)}</div>
-      ${
-        isLive || isBusy
-          ? `<button id="lk-disconnect" data-session-action="true" ${isDisconnecting ? "disabled" : ""}>Disconnect</button>`
-          : `<button id="lk-connect" class="primary" data-session-action="true">Connect Concierge</button>`
-      }
-      <button id="lk-mic" ${!isLive ? "disabled" : ""}>
-        ${state.micEnabled ? "Mute Microphone" : "Unmute Microphone"}
-      </button>
-    </div>
-
-    <div class="notice" style="margin-top: 1rem;">${escapeHtml(state.lastStatus)}</div>
-
-    <div class="sim-controls" style="margin-top: 1rem;">
-      <div class="eyebrow">Offline Simulator</div>
-      <button id="sim-curate">Show Asia (Yakushima & Raja Ampat)</button>
-      <button id="sim-focus">Focus Atacama (Rooms)</button>
-      <button id="sim-compare">Compare Yakushima, Obudu & Lofoten</button>
-      <button id="sim-stage" class="primary">Draft an Obudu Inquiry</button>
-      <button id="sim-reset">Show All Hotels</button>
-    </div>
-
-    <div class="drawer" style="margin-top: 1rem;">
-      <div class="eyebrow">Staged Inquiry (Human Approval Required)</div>
-      ${draftHtml}
-    </div>
-  `;
-
-  document.getElementById("lk-connect")?.addEventListener("click", () => {
-    isDisconnecting = false;
-    sessionId += 1;
-    const currentSession = sessionId;
-    const attempt = ++connectAttempt;
-    pendingSessionFocus = true;
-    void livekitClient.connect(state.micEnabled).catch((err) => {
-      if (currentSession !== sessionId || attempt !== connectAttempt) return;
-      state.lastStatus = err instanceof Error ? err.message : "Failed to connect";
-      render();
-    });
-  });
-
-  document.getElementById("lk-disconnect")?.addEventListener("click", () => {
-    if (isDisconnecting) return;
-    isDisconnecting = true;
-    sessionId += 1;
-    connectAttempt += 1;
-    state.connectionState = "disconnected";
-    state.connectionDetail = "Disconnecting...";
-    pendingSessionFocus = true;
-    render();
-    void livekitClient.disconnect().finally(() => {
-      isDisconnecting = false;
-      render();
-    });
-  });
-
-  document.getElementById("lk-mic")?.addEventListener("click", () => {
-    if (isDisconnecting || state.connectionState !== "connected") return;
-    const currentSession = sessionId;
-    const attempt = ++micToggleAttempt;
-    const next = !state.micEnabled;
-    void livekitClient
-      .setMicrophoneEnabled(next)
-      .then(() => {
-        if (isDisconnecting || currentSession !== sessionId || attempt !== micToggleAttempt) {
-          return;
-        }
-        state.micEnabled = next;
-        state.lastStatus = next ? "Microphone enabled" : "Microphone muted";
-        render();
-      })
-      .catch((err) => {
-        if (isDisconnecting || currentSession !== sessionId || attempt !== micToggleAttempt) {
-          return;
-        }
-        state.lastStatus =
-          err instanceof Error ? err.message : "Failed to update microphone";
-        render();
-      });
-  });
-
-  document.getElementById("sim-curate")?.addEventListener("click", () => {
-    applyUIEvent({
-      type: "curate",
-      region: "Asia",
-      slugs: ["requies-yakushima", "requies-raja-ampat"],
-    });
-  });
-
-  document.getElementById("sim-focus")?.addEventListener("click", () => {
-    applyUIEvent({
-      type: "focus",
-      slug: "requies-atacama",
-      section: "rooms",
-    });
-  });
-
-  document.getElementById("sim-compare")?.addEventListener("click", () => {
-    applyUIEvent({
-      type: "compare",
-      slugs: ["requies-yakushima", "requies-obudu", "requies-lofoten"],
-    });
-  });
-
-  document.getElementById("sim-stage")?.addEventListener("click", () => {
-    applyUIEvent({
+  {
+    label: "Draft an inquiry for a cottage in Obudu",
+    event: {
       type: "stage_inquiry",
       slug: "requies-obudu",
       roomType: "Mist Cottage",
       nights: 4,
       guests: 2,
       notes: "Transfer from Calabar, late check-out",
-    });
-  });
+    },
+  },
+] as const;
 
-  document.getElementById("sim-reset")?.addEventListener("click", () => {
-    state.visibleSlugs = HOTELS.map((p) => p.slug);
-    state.focusedSlug = null;
-    state.focusedSection = null;
-    state.compareSlugs = [];
-    state.lastStatus = "Reset gallery";
+let page = initialPageState();
+
+const session = {
+  state: "disconnected" as ConciergeConnectionState,
+  micEnabled: true,
+};
+
+const SESSION_TEXT: Record<ConciergeConnectionState, string> = {
+  disconnected: "",
+  connecting: "Connecting",
+  reconnecting: "The connection dropped. Reconnecting",
+  connected: "Connected. Just start talking.",
+};
+
+let sessionId = 0;
+let micToggleAttempt = 0;
+let isDisconnecting = false;
+let pendingSessionFocus = false;
+
+const app = document.querySelector<HTMLDivElement>("#app");
+if (!app) {
+  throw new Error("Missing #app root element");
+}
+
+// Rendered once, so the avatar's media elements and the scroll position survive updates.
+app.innerHTML = `
+  ${pageHtml()}
+  <aside class="concierge" aria-label="Concierge">
+    <div class="concierge-panel" id="concierge-panel" hidden>
+      <div class="avatar-frame" id="avatar-frame" hidden>
+        <div id="avatar-video" aria-label="Concierge video"></div>
+      </div>
+      <div id="avatar-audio" hidden></div>
+      <p class="status" id="concierge-status" role="status"></p>
+      <div id="concierge-controls"></div>
+    </div>
+    <button type="button" class="concierge-toggle" id="concierge-toggle"
+      data-action="toggle-concierge" aria-expanded="false" aria-controls="concierge-panel">
+      Ask the concierge
+    </button>
+  </aside>
+`;
+
+const panel = document.getElementById("concierge-panel")!;
+const toggle = document.getElementById("concierge-toggle")!;
+const avatarFrame = document.getElementById("avatar-frame")!;
+const avatarVideo = document.getElementById("avatar-video")!;
+const avatarAudio = document.getElementById("avatar-audio")!;
+const statusLine = document.getElementById("concierge-status")!;
+const controls = document.getElementById("concierge-controls")!;
+
+// The client adds and removes the video itself; the frame only shows while there is one.
+new MutationObserver(() => {
+  avatarFrame.hidden = avatarVideo.querySelector("video, canvas") === null;
+}).observe(avatarVideo, { childList: true, subtree: true });
+
+const client = new ConciergeClient({
+  tokenEndpoint: "/token",
+  roomName: "requies-demo",
+  topic: "requies.ui",
+  videoContainer: avatarVideo,
+  audioContainer: avatarAudio,
+  onStateChange: (nextState) => {
+    isDisconnecting = false;
+    session.state = nextState;
     render();
-  });
+  },
+  onUIEvent: handleEvent,
+  onInvalidPayload: () => {
+    setStatus("The concierge sent something this page can't show.");
+  },
+});
 
-  document.getElementById("confirm-inquiry")?.addEventListener("click", () => {
-    state.lastStatus = "Callback request queued locally (no external booking sent)";
-    render();
-  });
+function setStatus(text: string): void {
+  page = { ...page, status: text };
+  render();
+}
 
-  if (pendingSessionFocus) {
-    const sessionBtn = controlsPane.querySelector<HTMLButtonElement>(
-      "[data-session-action='true']"
-    );
-    if (sessionBtn && !sessionBtn.disabled) {
-      pendingSessionFocus = false;
-      sessionBtn.focus();
-    }
+function handleEvent(event: ConciergeUIEvent): void {
+  page = applyEvent(page, event);
+  render();
+  const target = scrollTarget(event, page);
+  if (target) scrollToId(target);
+}
+
+function runExample(index: number): void {
+  // Goes through the same check as a real message.
+  const event = parseConciergeUIEvent(EXAMPLES[index]?.event);
+  if (event) handleEvent(event);
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function inquiryHtml(draft: InquiryDraft): string {
+  const details = [plural(draft.guests, "guest")];
+  if (draft.nights) details.push(plural(draft.nights, "night"));
+  if (draft.checkIn) details.push(`from ${draft.checkIn}`);
+  return `
+    <section class="inquiry" aria-label="Inquiry draft">
+      <h2>Inquiry draft</h2>
+      <p>
+        <strong>${escapeHtml(draft.roomType)}</strong>, ${escapeHtml(findHotel(draft.slug)?.name ?? draft.slug)}<br />
+        ${escapeHtml(details.join(", "))}
+      </p>
+      ${draft.notes ? `<p>${escapeHtml(draft.notes)}</p>` : ""}
+      <p class="quiet">Nothing has been sent, and nothing can be booked.</p>
+      <button type="button" id="discard-inquiry" data-action="discard-inquiry">Discard draft</button>
+    </section>
+  `;
+}
+
+function controlsHtml(): string {
+  const sessionText = isDisconnecting ? "Ending the conversation" : SESSION_TEXT[session.state];
+  const isLive = session.state === "connected" && !isDisconnecting;
+  const isActive = session.state !== "disconnected" || isDisconnecting;
+  const sessionButton = isActive
+    ? `<button type="button" id="session" data-action="disconnect" ${isDisconnecting ? "disabled" : ""}>End conversation</button>`
+    : `<button type="button" id="session" class="primary" data-action="connect">Start talking</button>`;
+  const micButton = isLive
+    ? `<button type="button" id="mic" data-action="toggle-mic">${session.micEnabled ? "Mute microphone" : "Unmute microphone"}</button>`
+    : "";
+
+  return `
+    ${page.inquiry ? inquiryHtml(page.inquiry) : ""}
+    <div class="session-buttons">${sessionButton}${micButton}</div>
+    ${sessionText ? `<p class="quiet">${sessionText}</p>` : ""}
+    <h2>Or try it without talking</h2>
+    <ul class="examples">
+      ${EXAMPLES.map(
+        ({ label }, index) =>
+          `<li><button type="button" id="example-${index}" data-action="example" data-index="${index}">${escapeHtml(label)}</button></li>`
+      ).join("")}
+    </ul>
+  `;
+}
+
+function render(): void {
+  updatePage(page);
+  statusLine.textContent = page.status || "Ask about a place, a room or a meal.";
+
+  const active = document.activeElement;
+  const activeId = active instanceof HTMLElement && controls.contains(active) ? active.id : null;
+  controls.innerHTML = controlsHtml();
+
+  // Replacing the buttons drops the keyboard focus, so put it back.
+  const sessionButton = document.querySelector<HTMLButtonElement>("#session");
+  if (pendingSessionFocus && sessionButton && !sessionButton.disabled) {
+    pendingSessionFocus = false;
+    sessionButton.focus({ preventScroll: true });
   } else if (activeId) {
-    document.getElementById(activeId)?.focus();
+    document.getElementById(activeId)?.focus({ preventScroll: true });
   }
 }
+
+function connect(): void {
+  isDisconnecting = false;
+  pendingSessionFocus = true;
+  page = { ...page, status: "" };
+  const currentSession = ++sessionId;
+  client.connect(session.micEnabled).catch((err: unknown) => {
+    if (currentSession !== sessionId) return;
+    console.error("Could not start the conversation", err);
+    setStatus("The live concierge isn't available right now. The examples below still work.");
+  });
+}
+
+function disconnect(): void {
+  if (isDisconnecting) return;
+  isDisconnecting = true;
+  sessionId += 1;
+  session.state = "disconnected";
+  pendingSessionFocus = true;
+  render();
+  void client.disconnect().finally(() => {
+    isDisconnecting = false;
+    render();
+  });
+}
+
+async function toggleMic(): Promise<void> {
+  if (isDisconnecting || session.state !== "connected") return;
+  const currentSession = sessionId;
+  const attempt = ++micToggleAttempt;
+  const next = !session.micEnabled;
+  const isStale = () =>
+    isDisconnecting || currentSession !== sessionId || attempt !== micToggleAttempt;
+  try {
+    await client.setMicrophoneEnabled(next);
+    if (isStale()) return;
+    session.micEnabled = next;
+    setStatus(next ? "Your microphone is on." : "Your microphone is muted.");
+  } catch (err) {
+    if (isStale()) return;
+    console.error("Could not change the microphone", err);
+    setStatus("The microphone didn't respond. Check that this site is allowed to use it.");
+  }
+}
+
+function toggleConcierge(): void {
+  panel.hidden = !panel.hidden;
+  toggle.setAttribute("aria-expanded", String(!panel.hidden));
+  document.body.classList.toggle("concierge-open", !panel.hidden);
+  toggle.textContent = panel.hidden ? "Ask the concierge" : "Hide";
+}
+
+// One listener for every button, because the buttons are replaced on each render.
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest<HTMLElement>("[data-action]");
+  switch (button?.dataset.action) {
+    case "toggle-concierge":
+      toggleConcierge();
+      break;
+    case "connect":
+      connect();
+      break;
+    case "disconnect":
+      disconnect();
+      break;
+    case "toggle-mic":
+      void toggleMic();
+      break;
+    case "example":
+      runExample(Number(button.dataset.index));
+      break;
+    case "show-all":
+      handleEvent({ type: "curate", slugs: [] });
+      break;
+    case "close-compare":
+      page = { ...page, compareSlugs: [], status: "" };
+      render();
+      break;
+    case "discard-inquiry":
+      page = { ...page, inquiry: null, status: "Draft discarded." };
+      render();
+      break;
+  }
+});
 
 render();

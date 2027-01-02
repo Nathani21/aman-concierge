@@ -35,6 +35,9 @@ reviews:
       instructions: >-
         Validates untrusted messages. Must stay free of DOM and LiveKit imports,
         and its limits must match agent/events.py. Every change needs tests.
+    - path: "web/src/lib/**"
+      instructions: >-
+        Pure logic. Must not touch the DOM or import LiveKit. Every change needs tests.
     - path: "web/src/**/*.ts"
       instructions: >-
         Text from the agent is untrusted. Flag any that reaches innerHTML without

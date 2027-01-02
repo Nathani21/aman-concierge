@@ -1,10 +1,10 @@
-# Requies
+# Concierge
 
-![Tests](https://github.com/Nathani21/requies/actions/workflows/tests.yml/badge.svg)
+![Tests](https://github.com/Nathani21/concierge/actions/workflows/tests.yml/badge.svg)
 
-A concept website for a fictional hotel group, with an AI concierge you talk to. The concierge can change the page while you speak: narrow down the hotels, focus on one, compare a few, or draft an inquiry.
+An AI concierge you talk to, which changes the page while you speak: it narrows down the hotels, scrolls to what you asked about, compares a few, or drafts an inquiry.
 
-*Requies* is Latin for "rest".
+It is demonstrated on the website of Requies, a fictional hotel group. *Requies* is Latin for "rest", so the page runs from sunset to midnight as you scroll.
 
 > **Fictional, for demonstration only.** Requies is not a real hotel group and nothing can be booked here. The places are real, but the hotels, rooms and restaurants are invented.
 
@@ -12,7 +12,7 @@ A concept website for a fictional hotel group, with an AI concierge you talk to.
 
 Work in progress, not deployed.
 
-- **Works now:** the page and its offline simulator, which sends the page the same kinds of event as the concierge
+- **Works now:** the website, with four example questions that send the page the same kinds of event as the concierge
 - **Written, but not yet tested with real API keys:** the live voice and avatar session
 
 ## How it works
@@ -38,7 +38,7 @@ Both must be fixed before the project goes online.
 
 You need Node 26 and Python 3.13. The commands are for PowerShell, and each block starts in the repo's root folder.
 
-**Website and simulator (no API keys needed)**
+**Website and example questions (no API keys needed)**
 
 ```powershell
 cd web
@@ -68,7 +68,7 @@ python agent.py dev
 
 ## Run the tests
 
-Website (19 tests):
+Website (27 tests):
 
 ```powershell
 cd web

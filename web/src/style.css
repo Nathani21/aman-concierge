@@ -532,7 +532,7 @@ footer a + a {
   }
 }
 
-/* Makes room for the open panel, so it never covers what the concierge is showing. */
+/* Wide screens: makes room beside the page for the open panel. */
 @media (min-width: 52rem) {
   .concierge-open .ground,
   .concierge-open .compare {
@@ -546,10 +546,15 @@ footer a + a {
   }
 }
 
-@media (max-width: 40rem) {
-  /* Leaves the top half free, so the page can be seen changing. */
+/* Narrow screens: no room beside the page, so the panel stays in the bottom half. */
+@media (width < 52rem) {
   .concierge-panel {
-    max-height: 46svh;
+    max-height: 42svh;
+  }
+
+  /* Lets the last hotel scroll clear of the open panel. */
+  .concierge-open footer {
+    padding-bottom: 60svh;
   }
 }
 

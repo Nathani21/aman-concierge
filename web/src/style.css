@@ -1,10 +1,46 @@
+/* The page runs from sunset to midnight: each hotel has its own hour. */
 :root {
-  --bg: #ffffff;
-  --surface: #f8f7f4;
-  --ink: #161616;
-  --muted: #5c5a55;
-  --border: #e5e2dc;
-  --accent: #8c2d19;
+  --text: #fbefe2;
+  --lamp: #f6cf9b;
+  --dusk-ink: #3b1a2d;
+  --night: #0b0e28;
+  --display: "Marcellus", Georgia, serif;
+  --body: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --gutter: clamp(1.25rem, 5vw, 5rem);
+  --line: color-mix(in srgb, var(--text) 24%, transparent);
+}
+
+.at-island {
+  --sky-top: #f5cb94;
+  --sky-low: #e9967e;
+  --ground: #7a3c4a;
+  --title: var(--dusk-ink);
+}
+.at-city {
+  --sky-top: #e39a86;
+  --sky-low: #c0718a;
+  --ground: #5c3050;
+  --title: var(--dusk-ink);
+}
+.at-mountain {
+  --sky-top: #94527f;
+  --sky-low: #6b4486;
+  --ground: #422a5a;
+}
+.at-forest {
+  --sky-top: #57478a;
+  --sky-low: #3d437f;
+  --ground: #292a5c;
+}
+.at-coast {
+  --sky-top: #25306a;
+  --sky-low: #1f5470;
+  --ground: #171f4a;
+}
+.at-desert {
+  --sky-top: #0d1236;
+  --sky-low: #1b2152;
+  --ground: var(--night);
 }
 
 * {
@@ -13,136 +49,512 @@
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-  line-height: 1.5;
+  background: var(--night);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 1.0625rem;
+  line-height: 1.55;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: 1fr 340px;
-  min-height: 100vh;
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
 }
 
-.main-pane {
-  padding: 2.5rem;
-  border-right: 1px solid var(--border);
+ul {
+  padding: 0;
+  list-style: none;
 }
 
-.eyebrow {
-  font-size: 0.75rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1.05;
+  text-wrap: balance;
 }
 
-h1 {
-  margin: 0.35rem 0 0.5rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+a {
+  color: inherit;
+  text-underline-offset: 0.25em;
 }
 
-.subtitle {
-  margin: 0 0 2rem;
-  color: var(--muted);
-  max-width: 60ch;
+:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 1.25rem;
+[hidden] {
+  display: none !important;
 }
 
-.card {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 1.25rem;
-  transition: border-color 140ms ease, transform 140ms ease;
+/* Landscapes */
+.ridge {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: var(--ridge-height);
+  fill: var(--ground);
+  overflow: visible;
+  pointer-events: none;
 }
 
-.card.is-focused {
-  border-color: var(--accent);
-  transform: translateY(-2px);
+.lit-window {
+  fill: var(--lamp);
 }
 
-.card h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1.1rem;
-  font-weight: 500;
-}
-
-.meta {
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin-bottom: 0.75rem;
-}
-
-.compare-strip {
-  margin-top: 2rem;
-  padding: 1.25rem;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.concierge-pane {
-  padding: 1.75rem;
-  background: var(--surface);
+/* Hero: six hotels as six ridges, nearest and latest at the bottom */
+.hero {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  min-height: 100svh;
+  overflow: hidden;
+  background: linear-gradient(#f9e2bb, #f3bb8b 62%);
+  color: var(--dusk-ink);
+}
+
+.hero-sky {
+  flex: 1;
+  padding: clamp(1.5rem, 5vh, 4rem) var(--gutter) 3rem;
+}
+
+.hero h1 {
+  margin-left: -0.05em;
+  font-size: clamp(4rem, min(15vw, 22vh), 12rem);
+  line-height: 0.95;
+}
+
+.lead {
+  margin-top: 1.75rem;
+  max-width: 26ch;
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  line-height: 1.3;
+}
+
+.disclaimer {
+  margin-top: 1rem;
+  max-width: 46ch;
+}
+
+.layer {
+  /* Matches the drawing's own shape (1440 by 200), so the flat left side meets the layer's top. */
+  --ridge-height: max(70px, 13.9vw);
+  position: relative;
+  background: var(--ground);
+  color: var(--text);
+}
+
+.layer .ridge {
+  bottom: calc(100% - var(--ridge-height) * 0.27);
+}
+
+.layer a {
+  position: relative;
+  /* Above the next ridge's treetops. */
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.5rem var(--gutter) 1.1rem;
+  text-decoration: none;
+}
+
+.layer-name {
+  font-family: var(--display);
+  font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+  line-height: 1.2;
+}
+
+.layer a:hover .layer-name,
+.layer a:focus-visible .layer-name {
+  color: var(--lamp);
+}
+
+.layer a:focus-visible {
+  outline-offset: -4px;
+}
+
+.layer.is-dimmed a {
+  opacity: 0.4;
+}
+
+/* Filter */
+.filter-bar {
+  position: fixed;
+  z-index: 2;
+  top: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+  border-radius: 99px;
+  background: var(--night);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Hotels */
+.hotel {
+  position: relative;
+  background: var(--ground);
+}
+
+.scene {
+  --ridge-height: clamp(110px, 20vw, 290px);
+  position: relative;
+  min-height: clamp(20rem, 68vh, 40rem);
+  padding: clamp(4rem, 11vh, 7rem) var(--gutter) 0;
+  overflow: hidden;
+  background: linear-gradient(var(--sky-top), var(--sky-low));
+}
+
+.scene h2 {
+  position: relative;
+  color: var(--title, var(--text));
+  font-size: clamp(3rem, 9vw, 7.5rem);
+}
+
+/* Atacama: stars */
+.at-desert .scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 22px 36px, #fff, transparent),
+    radial-gradient(1px 1px at 96px 120px, #fffc, transparent),
+    radial-gradient(1px 1px at 158px 62px, #fff9, transparent),
+    radial-gradient(2px 2px at 212px 174px, var(--lamp), transparent),
+    radial-gradient(1px 1px at 60px 210px, #fffa, transparent);
+  background-size: 251px 239px;
+}
+
+/* Lofoten: aurora */
+.at-coast .scene::before {
+  content: "";
+  position: absolute;
+  inset: 12% -10% 30% 25%;
+  rotate: -9deg;
+  background: linear-gradient(transparent, #57d9a655 45%, #7fb5e033 70%, transparent);
+  filter: blur(34px);
+}
+
+/* Yakushima: rain */
+.at-forest .scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background: repeating-linear-gradient(101deg, transparent 0 15px, #fff 15px 16px, transparent 16px 37px);
+  mask-image: repeating-linear-gradient(transparent 0 26px, #000 40px 62px, transparent 78px);
+}
+
+.ground {
+  padding: 2rem var(--gutter) clamp(4rem, 10vh, 7rem);
+  transition: opacity 250ms;
+}
+
+.hotel.is-dimmed .ground,
+.hotel.is-dimmed h2 {
+  opacity: 0.35;
+}
+
+.tagline {
+  max-width: 24ch;
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 3.2vw, 2.5rem);
+  line-height: 1.2;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 3.5rem;
+  margin: 2rem 0 3rem;
+}
+
+.facts dt,
+.quiet,
+.sleeps {
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+  font-size: 0.9375rem;
+}
+
+.feature-columns {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 2.5rem clamp(1.5rem, 4vw, 4rem);
+  max-width: 76rem;
+  margin-inline: -1rem;
+}
+
+.features {
+  padding: 1rem;
+  outline: 1px solid transparent;
+  transition: outline-color 400ms;
+  scroll-margin-top: 20vh;
+}
+
+/* The lamp comes on around whatever the concierge is talking about. */
+.features.is-focused {
+  outline-color: var(--lamp);
+}
+
+.hotel.is-focused h2 {
+  text-decoration: underline;
+  text-decoration-color: var(--lamp);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.features h3 {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.5rem;
+}
+
+.features li {
+  margin-top: 1.25rem;
+}
+
+.features h4 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.sleeps {
+  margin-left: 0.5rem;
+  font-weight: 400;
+}
+
+/* Comparison */
+.compare {
+  padding: clamp(3rem, 9vh, 6rem) var(--gutter);
+  background: var(--night);
+}
+
+.compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.compare-head h2 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 40rem;
+  border-collapse: collapse;
+  text-align: left;
+  vertical-align: top;
+}
+
+th,
+td {
+  padding: 0.9rem 1.5rem 0.9rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+tbody th {
+  width: 9rem;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--text) 78%, transparent);
+}
+
+thead th {
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+/* Buttons */
+button {
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--lamp);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary,
+.concierge-toggle {
+  border-color: var(--lamp);
+  background: var(--lamp);
+  color: var(--dusk-ink);
+  font-weight: 600;
+}
+
+/* Concierge */
+.concierge {
+  position: fixed;
+  z-index: 3;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.concierge > * {
+  pointer-events: auto;
+}
+
+.concierge-toggle {
+  padding: 0.75rem 1.4rem;
+  font-size: 1rem;
+}
+
+.concierge-panel {
+  width: min(21rem, calc(100vw - 2.5rem));
+  max-height: calc(100svh - 7rem);
+  padding: 1.25rem;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--night);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 50px #0008;
 }
 
 .avatar-frame {
-  aspect-ratio: 4 / 5;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.9rem;
+  aspect-ratio: 1;
+  margin: -1.25rem -1.25rem 1.25rem;
+  overflow: hidden;
 }
 
-.sim-controls {
-  display: grid;
+#avatar-video,
+#avatar-video > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.concierge-panel h2 {
+  font-family: var(--body);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.session-buttons {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  margin: 1rem 0;
 }
 
-button {
-  cursor: pointer;
-  border: 1px solid var(--ink);
-  background: var(--bg);
-  color: var(--ink);
-  padding: 0.6rem 0.8rem;
-  font-size: 0.85rem;
+.session-buttons + .quiet {
+  margin-bottom: 1rem;
+}
+
+.examples {
+  margin-top: 0.25rem;
+}
+
+.examples li + li {
+  border-top: 1px solid var(--line);
+}
+
+.examples button {
+  width: 100%;
+  padding: 0.65rem 0;
+  border: 0;
+  border-radius: 0;
   text-align: left;
 }
 
-button.primary {
-  background: var(--ink);
-  color: var(--bg);
+.examples button:hover {
+  color: var(--lamp);
 }
 
-.drawer {
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
-  font-size: 0.9rem;
+.inquiry {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin-top: 1rem;
+  padding: 1rem 0;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
-.notice {
-  font-size: 0.78rem;
-  color: var(--muted);
+footer {
+  display: grid;
+  gap: 0.5rem;
+  padding: 3rem var(--gutter) 7rem;
+  border-top: 1px solid var(--line);
+  background: var(--night);
 }
 
-@media (max-width: 900px) {
-  .layout {
+footer a + a {
+  margin-left: 1.5rem;
+}
+
+@media (max-width: 60rem) {
+  .feature-columns {
     grid-template-columns: 1fr;
   }
-  .main-pane {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+
+  .features {
+    scroll-margin-top: 5rem;
+  }
+}
+
+/* Makes room for the open panel, so it never covers what the concierge is showing. */
+@media (min-width: 52rem) {
+  .concierge-open .ground,
+  .concierge-open .compare {
+    padding-right: 24rem;
+  }
+}
+
+@media (min-width: 52rem) and (max-width: 80rem) {
+  .concierge-open .feature-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Leaves the top half free, so the page can be seen changing. */
+  .concierge-panel {
+    max-height: 46svh;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }

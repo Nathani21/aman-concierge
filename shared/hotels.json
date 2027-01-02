@@ -1,27 +1,5 @@
 [
   {
-    "slug": "requies-yakushima",
-    "name": "Requies Yakushima",
-    "location": "Yakushima, Japan",
-    "region": "Asia",
-    "setting": "forest",
-    "tagline": "Cedar, moss and rain, with a hot bath at the end of every trail.",
-    "bestSeason": "March to May, October to November",
-    "rooms": [
-      { "name": "Moss Room", "description": "Ground floor, opening onto the moss garden.", "sleeps": 2 },
-      { "name": "Cedar Loft", "description": "Two levels in pale cedar, with a deep soaking tub upstairs.", "sleeps": 3 },
-      { "name": "Rain House", "description": "A house of its own beside the stream, with a covered veranda.", "sleeps": 4 }
-    ],
-    "dining": [
-      { "name": "Kodama", "description": "A ten-seat counter serving island fish and mountain vegetables." },
-      { "name": "The Tea Shelf", "description": "Local green tea and small sweets, all afternoon." }
-    ],
-    "wellness": [
-      { "name": "Forest Bath", "description": "Indoor and outdoor hot baths facing the trees." },
-      { "name": "Slow Walks", "description": "Guided walks among the old cedars, at your pace." }
-    ]
-  },
-  {
     "slug": "requies-raja-ampat",
     "name": "Requies Raja Ampat",
     "location": "Raja Ampat, Indonesia",
@@ -44,25 +22,25 @@
     ]
   },
   {
-    "slug": "requies-atacama",
-    "name": "Requies Atacama",
-    "location": "Atacama Desert, Chile",
-    "region": "Americas",
-    "setting": "desert",
-    "tagline": "Thick earth walls by day, an enormous sky by night.",
-    "bestSeason": "March to May, September to November",
+    "slug": "requies-valletta",
+    "name": "Requies Valletta",
+    "location": "Valletta, Malta",
+    "region": "Europe",
+    "setting": "city",
+    "tagline": "A limestone townhouse that goes quiet when you close the door.",
+    "bestSeason": "April to June, September to October",
     "rooms": [
-      { "name": "Adobe Room", "description": "Cool and quiet, with a private walled patio.", "sleeps": 2 },
-      { "name": "Star Room", "description": "A roof terrace with a daybed for watching the sky.", "sleeps": 2 },
-      { "name": "Salt House", "description": "Two bedrooms and a plunge pool, facing the salt flats.", "sleeps": 4 }
+      { "name": "Courtyard Room", "description": "Facing the inner courtyard and its lemon trees.", "sleeps": 2 },
+      { "name": "Balcony Room", "description": "A painted wooden balcony over the street.", "sleeps": 2 },
+      { "name": "Harbour Suite", "description": "The top floor, with a terrace over the harbour.", "sleeps": 4 }
     ],
     "dining": [
-      { "name": "Ember", "description": "Vegetables, lamb and bread cooked over an open fire." },
-      { "name": "Altura", "description": "A small bar for Chilean wine and desert herbs." }
+      { "name": "Cistern", "description": "Maltese dishes in a vaulted stone cellar." },
+      { "name": "Roof Garden", "description": "Small plates and local wine as the bells ring." }
     ],
     "wellness": [
-      { "name": "The Still Pool", "description": "A long, warm pool between two earth walls." },
-      { "name": "Night Sky Hour", "description": "An hour of stargazing with a guide and a blanket." }
+      { "name": "Stone Baths", "description": "Warm, hot and cold pools cut into the limestone." },
+      { "name": "Quiet Room", "description": "Reading chairs, dim light and no phones." }
     ]
   },
   {
@@ -88,6 +66,28 @@
     ]
   },
   {
+    "slug": "requies-yakushima",
+    "name": "Requies Yakushima",
+    "location": "Yakushima, Japan",
+    "region": "Asia",
+    "setting": "forest",
+    "tagline": "Cedar, moss and rain, with a hot bath at the end of every trail.",
+    "bestSeason": "March to May, October to November",
+    "rooms": [
+      { "name": "Moss Room", "description": "Ground floor, opening onto the moss garden.", "sleeps": 2 },
+      { "name": "Cedar Loft", "description": "Two levels in pale cedar, with a deep soaking tub upstairs.", "sleeps": 3 },
+      { "name": "Rain House", "description": "A house of its own beside the stream, with a covered veranda.", "sleeps": 4 }
+    ],
+    "dining": [
+      { "name": "Kodama", "description": "A ten-seat counter serving island fish and mountain vegetables." },
+      { "name": "The Tea Shelf", "description": "Local green tea and small sweets, all afternoon." }
+    ],
+    "wellness": [
+      { "name": "Forest Bath", "description": "Indoor and outdoor hot baths facing the trees." },
+      { "name": "Slow Walks", "description": "Guided walks among the old cedars, at your pace." }
+    ]
+  },
+  {
     "slug": "requies-lofoten",
     "name": "Requies Lofoten",
     "location": "Lofoten, Norway",
@@ -110,25 +110,25 @@
     ]
   },
   {
-    "slug": "requies-valletta",
-    "name": "Requies Valletta",
-    "location": "Valletta, Malta",
-    "region": "Europe",
-    "setting": "city",
-    "tagline": "A limestone townhouse that goes quiet when you close the door.",
-    "bestSeason": "April to June, September to October",
+    "slug": "requies-atacama",
+    "name": "Requies Atacama",
+    "location": "Atacama Desert, Chile",
+    "region": "Americas",
+    "setting": "desert",
+    "tagline": "Thick earth walls by day, an enormous sky by night.",
+    "bestSeason": "March to May, September to November",
     "rooms": [
-      { "name": "Courtyard Room", "description": "Facing the inner courtyard and its lemon trees.", "sleeps": 2 },
-      { "name": "Balcony Room", "description": "A painted wooden balcony over the street.", "sleeps": 2 },
-      { "name": "Harbour Suite", "description": "The top floor, with a terrace over the harbour.", "sleeps": 4 }
+      { "name": "Adobe Room", "description": "Cool and quiet, with a private walled patio.", "sleeps": 2 },
+      { "name": "Star Room", "description": "A roof terrace with a daybed for watching the sky.", "sleeps": 2 },
+      { "name": "Salt House", "description": "Two bedrooms and a plunge pool, facing the salt flats.", "sleeps": 4 }
     ],
     "dining": [
-      { "name": "Cistern", "description": "Maltese dishes in a vaulted stone cellar." },
-      { "name": "Roof Garden", "description": "Small plates and local wine as the bells ring." }
+      { "name": "Ember", "description": "Vegetables, lamb and bread cooked over an open fire." },
+      { "name": "Altura", "description": "A small bar for Chilean wine and desert herbs." }
     ],
     "wellness": [
-      { "name": "Stone Baths", "description": "Warm, hot and cold pools cut into the limestone." },
-      { "name": "Quiet Room", "description": "Reading chairs, dim light and no phones." }
+      { "name": "The Still Pool", "description": "A long, warm pool between two earth walls." },
+      { "name": "Night Sky Hour", "description": "An hour of stargazing with a guide and a blanket." }
     ]
   }
 ]
